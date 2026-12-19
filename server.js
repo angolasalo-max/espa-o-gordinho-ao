@@ -483,14 +483,28 @@ function isMissingSchemaError(err) {
 
 // Public live content endpoint
 app.get('/api/content', async (_req, res) => {
-  if (!supabase) {
+  if (!supabase && !supabaseService) {
     return res.json({ configured: false });
   }
+  const primaryClient = supabase || supabaseService;
   try {
-    const data = await fetchStoreContent(false, supabase);
+    const data = await fetchStoreContent(false, primaryClient);
     schemaWarningLogged = false;
     return res.json({ configured: true, schemaReady: true, ...data });
   } catch (err) {
+    // If anon lacks GRANT SELECT (42501) but service_role is configured, read ONLY public catalog fields.
+    if (String(err?.code || '') === '42501' && supabaseService && primaryClient !== supabaseService) {
+      try {
+        const data = await fetchStoreContent(false, supabaseService);
+        if (!schemaWarningLogged) {
+          schemaWarningLogged = true;
+          console.warn('[api/content] Anon lacks GRANT SELECT (42501); using server-side catalog read. Run GRANT statements in supabase/schema.sql.');
+        }
+        return res.json({ configured: true, schemaReady: true, ...data });
+      } catch (svcErr) {
+        err = svcErr;
+      }
+    }
     if (isMissingSchemaError(err) || String(err?.code || '') === '42501') {
       if (!schemaWarningLogged) {
         schemaWarningLogged = true;

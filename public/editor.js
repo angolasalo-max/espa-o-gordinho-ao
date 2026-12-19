@@ -188,6 +188,14 @@
 
   async function openModal() {
     backdrop.classList.add('open');
+    try {
+      const st = await api('/api/pin/status');
+      needsSetup = Boolean(st.needsSetup);
+      canWriteWithPin = Boolean(st.canWriteWithPin);
+      supabaseConfigured = Boolean(st.supabaseConfigured);
+    } catch {
+      // Keep last known flags
+    }
     if (pinToken) {
       lockBtn.style.display = '';
       await loadAndRenderEditor();
@@ -196,15 +204,6 @@
     pinInput = '';
     lockBtn.style.display = 'none';
     renderPinScreen('');
-    try {
-      const st = await api('/api/pin/status');
-      needsSetup = Boolean(st.needsSetup);
-      canWriteWithPin = Boolean(st.canWriteWithPin);
-      supabaseConfigured = Boolean(st.supabaseConfigured);
-      if (!pinToken) renderPinScreen('');
-    } catch {
-      // Keep default PIN screen
-    }
   }
 
   function closeModal() {
