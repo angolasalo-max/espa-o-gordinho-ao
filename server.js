@@ -17,6 +17,23 @@ const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').
 const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 const isServiceRoleConfigured = Boolean(SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY);
 
+function detectWrongServiceRoleKey() {
+  if (!SUPABASE_SERVICE_ROLE_KEY) return false;
+  if (SUPABASE_ANON_KEY && SUPABASE_SERVICE_ROLE_KEY === SUPABASE_ANON_KEY) return true;
+  if (SUPABASE_SERVICE_ROLE_KEY.startsWith('sb_publishable_')) return true;
+  const parts = SUPABASE_SERVICE_ROLE_KEY.split('.');
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+      if (payload?.role && payload.role !== 'service_role') return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+const isServiceKeyInvalid = detectWrongServiceRoleKey();
+
 // Server-side 4-digit PIN (never hardcoded; set ADMIN_PIN in environment / Secrets).
 const ENV_ADMIN_PIN = (process.env.ADMIN_PIN || '').trim();
 const PIN_REGEX = /^\d{4}$/;
@@ -429,7 +446,8 @@ app.get('/api/pin/status', (_req, res) => {
   res.json({
     needsSetup: needsPinSetup(),
     supabaseConfigured: isSupabaseConfigured || isServiceRoleConfigured,
-    canWriteWithPin: isServiceRoleConfigured,
+    canWriteWithPin: isServiceRoleConfigured && !isServiceKeyInvalid,
+    serviceKeyInvalid: isServiceKeyInvalid,
   });
 });
 
@@ -622,6 +640,28 @@ app.get('/api/admin/content', requireAdmin, async (req, res) => {
   }
 });
 
+function handleAdminDbError(res, label, err, fallbackMessage) {
+  if (String(err?.code || '') === '42501') {
+    if (isServiceKeyInvalid) {
+      console.warn(`[${label}] SUPABASE_SERVICE_ROLE_KEY is set to a public anon/publishable key instead of the private service_role/secret key.`);
+      return res.status(403).json({
+        error: 'A variável SUPABASE_SERVICE_ROLE_KEY está com a chave pública (anon/publishable). Substitui pela chave privada (secret/service_role) do Supabase.',
+      });
+    }
+    console.warn(`[${label}] Permission denied (42501). Ensure GRANT statements (including service_role & authenticated) were executed in Supabase SQL Editor.`);
+    return res.status(403).json({
+      error: 'Sem permissão para gravar no Supabase. Executa os comandos GRANT (para authenticated e service_role) no SQL Editor do Supabase e confirma que SUPABASE_SERVICE_ROLE_KEY é a chave secret/service_role.',
+    });
+  }
+  if (isMissingSchemaError(err)) {
+    return res.status(503).json({
+      error: 'As tabelas ainda não existem no Supabase. Executa supabase/schema.sql no SQL Editor.',
+    });
+  }
+  console.error(`[${label}]`, err?.message || err);
+  return res.status(500).json({ error: fallbackMessage });
+}
+
 // Admin products CRUD
 app.post('/api/admin/products', requireAdmin, async (req, res) => {
   const { error: vErr, data: payload } = validateProductPayload(req.body, false);
@@ -632,8 +672,7 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
     broadcastUpdate('products', 'INSERT');
     return res.status(201).json(data);
   } catch (err) {
-    console.error('[POST /api/admin/products]', err?.message || err);
-    return res.status(500).json({ error: 'Não foi possível criar o prato.' });
+    return handleAdminDbError(res, 'POST /api/admin/products', err, 'Não foi possível criar o prato.');
   }
 });
 
@@ -648,8 +687,7 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
     broadcastUpdate('products', 'UPDATE');
     return res.json(data);
   } catch (err) {
-    console.error('[PUT /api/admin/products/:id]', err?.message || err);
-    return res.status(500).json({ error: 'Não foi possível atualizar o prato.' });
+    return handleAdminDbError(res, 'PUT /api/admin/products/:id', err, 'Não foi possível atualizar o prato.');
   }
 });
 
@@ -662,8 +700,7 @@ app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
     broadcastUpdate('products', 'DELETE');
     return res.json({ ok: true });
   } catch (err) {
-    console.error('[DELETE /api/admin/products/:id]', err?.message || err);
-    return res.status(500).json({ error: 'Não foi possível eliminar o prato.' });
+    return handleAdminDbError(res, 'DELETE /api/admin/products/:id', err, 'Não foi possível eliminar o prato.');
   }
 });
 
@@ -677,8 +714,7 @@ app.post('/api/admin/services', requireAdmin, async (req, res) => {
     broadcastUpdate('services', 'INSERT');
     return res.status(201).json(data);
   } catch (err) {
-    console.error('[POST /api/admin/services]', err?.message || err);
-    return res.status(500).json({ error: 'Não foi possível criar o serviço.' });
+    return handleAdminDbError(res, 'POST /api/admin/services', err, 'Não foi possível criar o serviço.');
   }
 });
 
@@ -693,8 +729,7 @@ app.put('/api/admin/services/:id', requireAdmin, async (req, res) => {
     broadcastUpdate('services', 'UPDATE');
     return res.json(data);
   } catch (err) {
-    console.error('[PUT /api/admin/services/:id]', err?.message || err);
-    return res.status(500).json({ error: 'Não foi possível atualizar o serviço.' });
+    return handleAdminDbError(res, 'PUT /api/admin/services/:id', err, 'Não foi possível atualizar o serviço.');
   }
 });
 
@@ -707,8 +742,7 @@ app.delete('/api/admin/services/:id', requireAdmin, async (req, res) => {
     broadcastUpdate('services', 'DELETE');
     return res.json({ ok: true });
   } catch (err) {
-    console.error('[DELETE /api/admin/services/:id]', err?.message || err);
-    return res.status(500).json({ error: 'Não foi possível eliminar o serviço.' });
+    return handleAdminDbError(res, 'DELETE /api/admin/services/:id', err, 'Não foi possível eliminar o serviço.');
   }
 });
 
@@ -726,13 +760,17 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
     broadcastUpdate('site_settings', 'UPDATE');
     return res.json(data);
   } catch (err) {
-    console.error('[PUT /api/admin/settings]', err?.message || err);
-    return res.status(500).json({ error: 'Não foi possível guardar as definições.' });
+    return handleAdminDbError(res, 'PUT /api/admin/settings', err, 'Não foi possível guardar as definições.');
   }
 });
 
 app.use((req, res) => {
-  if (req.method === 'GET' && !path.extname(req.path)) {
+  if (
+    req.method === 'GET' &&
+    !path.extname(req.path) &&
+    !req.path.startsWith('/api/') &&
+    !req.path.split('/').some((seg) => seg.startsWith('.'))
+  ) {
     return res.sendFile(indexPath);
   }
   return res.status(404).end();

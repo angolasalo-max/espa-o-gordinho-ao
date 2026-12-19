@@ -6,6 +6,8 @@
   let pinInput = '';
   let needsSetup = false;
   let canWriteWithPin = true;
+  let serviceKeyInvalid = false;
+  let supabaseAuthActive = false;
   let supabaseConfigured = true;
   let activeTab = 'products';
   let data = { products: [], services: [], settings: null, schemaReady: true };
@@ -117,6 +119,7 @@
   lockBtn.style.display = 'none';
   lockBtn.addEventListener('click', () => {
     pinToken = null;
+    supabaseAuthActive = false;
     pinInput = '';
     lockBtn.style.display = 'none';
     renderPinScreen('');
@@ -175,8 +178,9 @@
     const res = await fetch(url, { cache: 'no-store', ...opts, headers });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
-      if (res.status === 401 && pinToken && !url.startsWith('/api/pin/')) {
+      if (res.status === 401 && pinToken && !url.startsWith('/api/pin/') && !url.startsWith('/api/admin/login')) {
         pinToken = null;
+        supabaseAuthActive = false;
         pinInput = '';
         lockBtn.style.display = 'none';
         renderPinScreen(json.error || 'Sessão expirada.');
@@ -192,6 +196,7 @@
       const st = await api('/api/pin/status');
       needsSetup = Boolean(st.needsSetup);
       canWriteWithPin = Boolean(st.canWriteWithPin);
+      serviceKeyInvalid = Boolean(st.serviceKeyInvalid);
       supabaseConfigured = Boolean(st.supabaseConfigured);
     } catch {
       // Keep last known flags
@@ -364,18 +369,50 @@
     if (!supabaseConfigured && !data.products.length) {
       const note = document.createElement('div');
       note.className = 'eg-note';
-      note.textContent = 'As variáveis SUPABASE_URL e SUPABASE_ANON_KEY ainda não estão definidas neste ambiente (Vercel → Settings → Environment Variables, seguido de Redeploy).';
+      note.textContent = 'As variáveis SUPABASE_URL e SUPABASE_ANON_KEY ainda não estão definidas nas Secrets do AI Studio.';
       body.appendChild(note);
     } else if (!data.schemaReady) {
       const note = document.createElement('div');
       note.className = 'eg-note';
       note.textContent = data.message || 'Executa o supabase/schema.sql (incluindo os comandos GRANT) no SQL Editor do Supabase.';
       body.appendChild(note);
-    } else if (!canWriteWithPin) {
+    } else if (!supabaseAuthActive && (serviceKeyInvalid || !canWriteWithPin)) {
       const note = document.createElement('div');
       note.className = 'eg-note';
-      note.textContent = 'Para guardar alterações com PIN no Supabase, adiciona SUPABASE_SERVICE_ROLE_KEY nas variáveis de ambiente do servidor (Secrets / Vercel).';
+      note.textContent = serviceKeyInvalid
+        ? 'A Secret SUPABASE_SERVICE_ROLE_KEY está com a chave pública (anon/publishable). Para editar só com o PIN, troca pela chave privada (secret/service_role) do Supabase. Ou entra abaixo com a tua conta Supabase para editar já:'
+        : 'Para editar só com o PIN, define SUPABASE_SERVICE_ROLE_KEY (chave privada secret/service_role) nas Secrets. Ou entra abaixo com a tua conta Supabase para editar já:';
       body.appendChild(note);
+
+      const authForm = document.createElement('form');
+      authForm.className = 'eg-form';
+      const emIn = makeInput('email', '', { required: '', autocomplete: 'email', placeholder: 'admin@espacogordinho.ao' });
+      const pwIn = makeInput('password', '', { required: '', autocomplete: 'current-password', placeholder: 'Palavra-passe do Supabase' });
+      const subBtn = document.createElement('button');
+      subBtn.type = 'submit';
+      subBtn.className = 'eg-btn';
+      subBtn.style.width = '100%';
+      subBtn.textContent = 'Ativar edição agora';
+      authForm.append(makeField('E-mail (Supabase Auth)', emIn), makeField('Palavra-passe', pwIn), subBtn);
+      authForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        subBtn.disabled = true;
+        try {
+          const loginRes = await api('/api/admin/login', {
+            method: 'POST',
+            body: JSON.stringify({ email: emIn.value.trim(), password: pwIn.value }),
+          });
+          pinToken = loginRes.access_token;
+          supabaseAuthActive = true;
+          pwIn.value = '';
+          showToast('Edição em tempo real ativada!');
+          await loadAndRenderEditor();
+        } catch (err) {
+          subBtn.disabled = false;
+          showToast(err.message, true);
+        }
+      });
+      body.appendChild(authForm);
     }
 
     const tabs = document.createElement('div');

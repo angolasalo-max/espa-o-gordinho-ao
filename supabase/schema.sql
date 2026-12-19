@@ -67,10 +67,10 @@ create trigger trg_site_settings_updated_at
   for each row execute function public.set_updated_at();
 
 -- Permissões base do PostgreSQL (necessárias em conjunto com as políticas RLS)
-grant usage on schema public to anon, authenticated;
-grant select on public.products, public.services, public.site_settings to anon, authenticated;
-grant insert, update, delete on public.products, public.services, public.site_settings to authenticated;
-grant usage, select on all sequences in schema public to authenticated;
+grant usage on schema public to anon, authenticated, service_role;
+grant select on public.products, public.services, public.site_settings to anon, authenticated, service_role;
+grant insert, update, delete on public.products, public.services, public.site_settings to authenticated, service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
 
 -- Row Level Security (RLS)
 alter table public.products enable row level security;
