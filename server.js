@@ -202,7 +202,7 @@ function broadcastUpdate(table, eventType) {
 }
 
 let realtimeChannel = null;
-if (supabase) {
+if (supabase && !process.env.VERCEL) {
   realtimeChannel = supabase
     .channel('espaco-gordinho-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, (p) => {
@@ -338,6 +338,12 @@ app.get('/api/events', (req, res) => {
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
+
+  // Vercel serverless functions cannot keep SSE streams open indefinitely.
+  if (process.env.VERCEL) {
+    res.write(`retry: 5000\nevent: ready\ndata: ${JSON.stringify({ configured: isSupabaseConfigured, mode: 'poll' })}\n\n`);
+    return res.end();
+  }
 
   res.write(`event: ready\ndata: ${JSON.stringify({ configured: isSupabaseConfigured })}\n\n`);
   sseClients.add(res);
@@ -530,13 +536,17 @@ app.use((req, res) => {
   return res.status(404).end();
 });
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server listening on http://0.0.0.0:${PORT}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+  });
 
-process.on('SIGTERM', () => {
-  if (realtimeChannel && supabase) {
-    supabase.removeChannel(realtimeChannel).catch(() => {});
-  }
-  process.exit(0);
-});
+  process.on('SIGTERM', () => {
+    if (realtimeChannel && supabase) {
+      supabase.removeChannel(realtimeChannel).catch(() => {});
+    }
+    process.exit(0);
+  });
+}
+
+export default app;
