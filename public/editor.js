@@ -172,7 +172,7 @@
   async function api(url, opts = {}) {
     const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
     if (pinToken) headers.Authorization = 'Bearer ' + pinToken;
-    const res = await fetch(url, { ...opts, headers });
+    const res = await fetch(url, { cache: 'no-store', ...opts, headers });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
       if (res.status === 401 && pinToken && !url.startsWith('/api/pin/')) {
@@ -289,6 +289,7 @@
         });
         pinToken = res.token;
         needsSetup = false;
+        if (typeof res.supabaseConfigured === 'boolean') supabaseConfigured = res.supabaseConfigured;
         canWriteWithPin = Boolean(res.canWriteWithPin);
         pinInput = '';
         lockBtn.style.display = '';
@@ -304,6 +305,8 @@
   async function loadAndRenderEditor() {
     try {
       const res = await api('/api/admin/content');
+      if (typeof res.supabaseConfigured === 'boolean') supabaseConfigured = res.supabaseConfigured;
+      if (typeof res.canWriteWithPin === 'boolean') canWriteWithPin = res.canWriteWithPin;
       data = {
         products: Array.isArray(res.products) ? res.products : [],
         services: Array.isArray(res.services) ? res.services : [],
@@ -358,10 +361,10 @@
   function renderEditor() {
     body.textContent = '';
 
-    if (!supabaseConfigured) {
+    if (!supabaseConfigured && !data.products.length) {
       const note = document.createElement('div');
       note.className = 'eg-note';
-      note.textContent = 'Supabase ainda não está configurado no servidor (SUPABASE_URL e SUPABASE_ANON_KEY).';
+      note.textContent = 'As variáveis SUPABASE_URL e SUPABASE_ANON_KEY ainda não estão definidas neste ambiente (Vercel → Settings → Environment Variables, seguido de Redeploy).';
       body.appendChild(note);
     } else if (!data.schemaReady) {
       const note = document.createElement('div');

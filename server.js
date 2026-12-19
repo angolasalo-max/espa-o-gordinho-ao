@@ -357,7 +357,7 @@ async function fetchStoreContent(includeInactive = false, client = supabase) {
 }
 
 async function requireAdmin(req, res, next) {
-  if (!supabase) {
+  if (!supabase && !supabaseService) {
     return res.status(503).json({ error: 'Supabase ainda não está configurado no servidor.' });
   }
   const authHeader = req.headers.authorization || '';
@@ -407,6 +407,10 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json({ limit: '100kb' }));
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 
 app.get('/', (_req, res) => {
   res.sendFile(indexPath);
@@ -424,7 +428,7 @@ app.get('/editor.js', (_req, res) => {
 app.get('/api/pin/status', (_req, res) => {
   res.json({
     needsSetup: needsPinSetup(),
-    supabaseConfigured: isSupabaseConfigured,
+    supabaseConfigured: isSupabaseConfigured || isServiceRoleConfigured,
     canWriteWithPin: isServiceRoleConfigured,
   });
 });
@@ -440,6 +444,7 @@ app.post('/api/pin/setup', (req, res) => {
   claimedPinRecord = hashPin(pin);
   return res.json({
     token: createPinToken(),
+    supabaseConfigured: isSupabaseConfigured || isServiceRoleConfigured,
     canWriteWithPin: isServiceRoleConfigured,
   });
 });
@@ -463,6 +468,7 @@ app.post('/api/pin/verify', (req, res) => {
   pinAttempts.delete(ip);
   return res.json({
     token: createPinToken(),
+    supabaseConfigured: isSupabaseConfigured || isServiceRoleConfigured,
     canWriteWithPin: isServiceRoleConfigured,
   });
 });
@@ -591,10 +597,17 @@ app.get('/api/admin/me', requireAdmin, (req, res) => {
 app.get('/api/admin/content', requireAdmin, async (req, res) => {
   try {
     const data = await fetchStoreContent(true, req.supabaseUser);
-    return res.json({ schemaReady: true, ...data });
+    return res.json({
+      supabaseConfigured: isSupabaseConfigured || isServiceRoleConfigured,
+      canWriteWithPin: isServiceRoleConfigured,
+      schemaReady: true,
+      ...data,
+    });
   } catch (err) {
     if (isMissingSchemaError(err) || String(err?.code || '') === '42501') {
       return res.json({
+        supabaseConfigured: isSupabaseConfigured || isServiceRoleConfigured,
+        canWriteWithPin: isServiceRoleConfigured,
         schemaReady: false,
         products: [],
         services: [],
