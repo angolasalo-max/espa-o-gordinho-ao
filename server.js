@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'crypto';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -8,10 +9,105 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const indexPath = path.join(__dirname, 'index.html');
 const adminPath = path.join(__dirname, 'public', 'admin.html');
+const editorPath = path.join(__dirname, 'public', 'editor.js');
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim();
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || '').trim();
+const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+const isServiceRoleConfigured = Boolean(SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY);
+
+// Server-side 4-digit PIN (never hardcoded; set ADMIN_PIN in environment / Secrets).
+const ENV_ADMIN_PIN = (process.env.ADMIN_PIN || '').trim();
+const PIN_REGEX = /^\d{4}$/;
+const SESSION_SECRET = (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
+const PIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+
+let claimedPinRecord = null; // { saltHex, hashHex } used only when ADMIN_PIN env is unset
+const pinAttempts = new Map(); // ip -> { count, resetAt }
+
+function hashPin(pin, saltHex) {
+  const salt = saltHex ? Buffer.from(saltHex, 'hex') : crypto.randomBytes(16);
+  const hash = crypto.scryptSync(pin, salt, 32);
+  return { saltHex: salt.toString('hex'), hashHex: hash.toString('hex') };
+}
+
+function constantTimeMatchPin(inputPin) {
+  if (!PIN_REGEX.test(inputPin)) return false;
+  if (ENV_ADMIN_PIN && PIN_REGEX.test(ENV_ADMIN_PIN)) {
+    const a = crypto.scryptSync(inputPin, 'eg-env-pin-salt', 32);
+    const b = crypto.scryptSync(ENV_ADMIN_PIN, 'eg-env-pin-salt', 32);
+    return crypto.timingSafeEqual(a, b);
+  }
+  if (!claimedPinRecord) return false;
+  const candidate = hashPin(inputPin, claimedPinRecord.saltHex);
+  return crypto.timingSafeEqual(
+    Buffer.from(candidate.hashHex, 'hex'),
+    Buffer.from(claimedPinRecord.hashHex, 'hex'),
+  );
+}
+
+function needsPinSetup() {
+  return !(ENV_ADMIN_PIN && PIN_REGEX.test(ENV_ADMIN_PIN)) && !claimedPinRecord;
+}
+
+function createPinToken() {
+  const payload = Buffer.from(
+    JSON.stringify({ kind: 'pin', exp: Date.now() + PIN_SESSION_TTL_MS }),
+    'utf8',
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  return `pin.${payload}.${sig}`;
+}
+
+function verifyPinToken(token) {
+  if (typeof token !== 'string' || !token.startsWith('pin.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const payload = parts[1];
+  const sig = parts[2];
+  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (data?.kind !== 'pin' || typeof data.exp !== 'number' || Date.now() > data.exp) {
+      return null;
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function getClientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+function checkPinRateLimit(ip) {
+  const now = Date.now();
+  const entry = pinAttempts.get(ip);
+  if (!entry || now > entry.resetAt) {
+    return { allowed: true };
+  }
+  if (entry.count >= 5) {
+    return { allowed: false, retrySec: Math.ceil((entry.resetAt - now) / 1000) };
+  }
+  return { allowed: true };
+}
+
+function recordPinFailure(ip) {
+  const now = Date.now();
+  const entry = pinAttempts.get(ip);
+  if (!entry || now > entry.resetAt) {
+    pinAttempts.set(ip, { count: 1, resetAt: now + 10 * 60 * 1000 });
+  } else {
+    entry.count += 1;
+  }
+}
 
 const VALID_CATEGORIES = new Set(['burgers', 'wraps', 'snacks', 'pratos']);
 const ALLOWED_IMAGE_KEYS = new Set([
@@ -21,6 +117,12 @@ const ALLOWED_IMAGE_KEYS = new Set([
 
 const supabase = isSupabaseConfigured
   ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+  : null;
+
+const supabaseService = isServiceRoleConfigured
+  ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     })
   : null;
@@ -260,12 +362,34 @@ async function requireAdmin(req, res, next) {
   }
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Sessão necessária. Inicia sessão primeiro.' });
+    return res.status(401).json({ error: 'Sessão necessária. Introduz o PIN primeiro.' });
   }
   const token = authHeader.slice(7).trim();
   if (!token) {
     return res.status(401).json({ error: 'Token de sessão inválido.' });
   }
+
+  // 1) In-site PIN session token (server-side HMAC signed)
+  if (token.startsWith('pin.')) {
+    const pinSession = verifyPinToken(token);
+    if (!pinSession) {
+      return res.status(401).json({ error: 'Sessão PIN expirada. Introduz o PIN novamente.' });
+    }
+    req.user = { id: 'pin-admin', role: 'pin-admin' };
+    if (req.method === 'GET') {
+      req.supabaseUser = supabaseService || supabase;
+      return next();
+    }
+    if (!supabaseService) {
+      return res.status(503).json({
+        error: 'Para guardar alterações com PIN no Supabase, configura SUPABASE_SERVICE_ROLE_KEY nas variáveis de ambiente do servidor.',
+      });
+    }
+    req.supabaseUser = supabaseService;
+    return next();
+  }
+
+  // 2) Supabase Auth JWT (used by /admin login)
   try {
     const { data, error } = await supabase.auth.getUser(token);
     if (error || !data?.user) {
@@ -290,6 +414,57 @@ app.get('/', (_req, res) => {
 
 app.get('/admin', (_req, res) => {
   res.sendFile(adminPath);
+});
+
+app.get('/editor.js', (_req, res) => {
+  res.sendFile(editorPath);
+});
+
+// In-site 4-digit PIN authentication routes
+app.get('/api/pin/status', (_req, res) => {
+  res.json({
+    needsSetup: needsPinSetup(),
+    supabaseConfigured: isSupabaseConfigured,
+    canWriteWithPin: isServiceRoleConfigured,
+  });
+});
+
+app.post('/api/pin/setup', (req, res) => {
+  if (!needsPinSetup()) {
+    return res.status(403).json({ error: 'O PIN já está configurado.' });
+  }
+  const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
+  if (!PIN_REGEX.test(pin)) {
+    return res.status(400).json({ error: 'O PIN deve ter exatamente 4 dígitos.' });
+  }
+  claimedPinRecord = hashPin(pin);
+  return res.json({
+    token: createPinToken(),
+    canWriteWithPin: isServiceRoleConfigured,
+  });
+});
+
+app.post('/api/pin/verify', (req, res) => {
+  const ip = getClientIp(req);
+  const rate = checkPinRateLimit(ip);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      error: `Demasiadas tentativas. Tenta novamente em ${rate.retrySec}s.`,
+    });
+  }
+  if (needsPinSetup()) {
+    return res.status(409).json({ error: 'Define primeiro o PIN de 4 dígitos.', needsSetup: true });
+  }
+  const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
+  if (!constantTimeMatchPin(pin)) {
+    recordPinFailure(ip);
+    return res.status(401).json({ error: 'PIN incorreto.' });
+  }
+  pinAttempts.delete(ip);
+  return res.json({
+    token: createPinToken(),
+    canWriteWithPin: isServiceRoleConfigured,
+  });
 });
 
 let schemaWarningLogged = false;
