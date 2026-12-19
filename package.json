@@ -1,0 +1,20 @@
+{
+  "name": "espaco-gordinho-ao",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "echo Static site ready",
+    "lint": "node --check server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0"
+  }
+}

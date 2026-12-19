@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0e0b09">
+<title>Painel de Gestão — Espaço Gordinho</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0b09;
+    --bg2: #17120e;
+    --card: rgba(255, 255, 255, 0.05);
+    --line: rgba(255, 255, 255, 0.11);
+    --or: #ff8a1f;
+    --or2: #ff6200;
+    --mut: #b8ab9f;
+    --danger: #e5484d;
+    --ok: #30a46c;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body {
+    min-height: 100%;
+    background: radial-gradient(70% 30% at 95% 0, rgba(255, 110, 0, 0.18), transparent), var(--bg);
+    color: #fff;
+    font-family: 'DM Sans', system-ui, sans-serif;
+    line-height: 1.45;
+  }
+  h1, h2, h3 { font-family: 'Bricolage Grotesque', system-ui, sans-serif; letter-spacing: -0.4px; }
+  a { color: var(--or); text-decoration: none; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 20px 18px 64px; }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding-bottom: 18px; border-bottom: 1px solid var(--line); margin-bottom: 22px; flex-wrap: wrap;
+  }
+  header h1 { font-size: 24px; }
+  header h1 em { font-style: normal; color: var(--or); }
+  .head-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid transparent;
+    background: linear-gradient(180deg, #ff9a33, #ff6a00); color: #fff; font-weight: 700;
+    font-size: 14px; cursor: pointer;
+  }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn.ghost { background: var(--card); border-color: var(--line); }
+  .btn.danger { background: rgba(229, 72, 77, 0.15); border-color: rgba(229, 72, 77, 0.45); color: #ff8e91; }
+  .btn.sm { height: 34px; padding: 0 12px; font-size: 13px; border-radius: 10px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px;
+  }
+  .notice {
+    border-radius: 16px; padding: 14px 16px; margin-bottom: 18px;
+    background: rgba(255, 138, 31, 0.12); border: 1px solid rgba(255, 138, 31, 0.35);
+    font-size: 14px; color: #ffe0bf;
+  }
+  .login-box { max-width: 420px; margin: 48px auto; }
+  .login-box h2 { font-size: 26px; margin-bottom: 6px; }
+  .login-box p { color: var(--mut); font-size: 14px; margin-bottom: 18px; }
+  .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+  .field label { font-size: 13px; font-weight: 600; color: #e2d9d1; }
+  .field input, .field select, .field textarea {
+    background: var(--bg2); border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 12px; outline: none; font-size: 14px; width: 100%;
+  }
+  .field textarea { min-height: 82px; resize: vertical; }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--or); }
+  .tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+  .tab {
+    height: 40px; padding: 0 16px; border-radius: 12px; cursor: pointer;
+    background: var(--card); border: 1px solid var(--line); font-weight: 700; font-size: 14px; color: var(--mut);
+  }
+  .tab.on { background: rgba(255, 138, 31, 0.2); border-color: var(--or); color: #fff; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid-3 { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+  .checks { display: flex; gap: 18px; flex-wrap: wrap; margin: 6px 0 16px; font-size: 14px; }
+  .checks label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  .list { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+  .item {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
+    flex-wrap: wrap;
+  }
+  .item-info { flex: 1; min-width: 220px; }
+  .item-info h3 { font-size: 16px; margin-bottom: 2px; }
+  .item-info small { color: var(--mut); display: block; font-size: 13px; }
+  .item-actions { display: flex; gap: 8px; align-items: center; }
+  .badge {
+    display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px;
+    border-radius: 999px; margin-left: 6px; vertical-align: middle;
+    background: rgba(255, 138, 31, 0.2); color: var(--or);
+  }
+  .badge.off { background: rgba(255, 255, 255, 0.1); color: var(--mut); }
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 14px);
+    background: #1f1914; border: 1px solid var(--or); color: #fff; padding: 10px 16px;
+    border-radius: 12px; font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none;
+    transition: 0.2s ease; z-index: 50;
+  }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+  .toast.err { border-color: var(--danger); color: #ffb3b5; }
+  .hidden { display: none !important; }
+  .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .sec-head h2 { font-size: 20px; }
+  .muted { color: var(--mut); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Espaço <em>Gordinho</em> · Painel</h1>
+    <div class="head-actions">
+      <a class="btn ghost sm" href="/">Ver loja</a>
+      <button id="btn-logout" class="btn ghost sm hidden" type="button">Terminar sessão</button>
+    </div>
+  </header>
+
+  <div id="setup-notice" class="notice hidden">
+    A ligação ao Supabase ainda não está configurada no servidor. Define <strong>SUPABASE_URL</strong> e <strong>SUPABASE_ANON_KEY</strong> nas variáveis de ambiente e executa o ficheiro <strong>supabase/schema.sql</strong> no SQL Editor do teu projeto Supabase.
+  </div>
+
+  <!-- Login -->
+  <section id="view-login" class="card login-box">
+    <h2>Iniciar sessão</h2>
+    <p>Entra com a conta de administrador criada no Authentication do teu projeto Supabase.</p>
+    <form id="login-form">
+      <div class="field">
+        <label for="login-email">E-mail</label>
+        <input id="login-email" type="email" required autocomplete="email" placeholder="admin@espacogordinho.ao">
+      </div>
+      <div class="field">
+        <label for="login-password">Palavra-passe</label>
+        <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••">
+      </div>
+      <button id="btn-login" class="btn" style="width:100%" type="submit">Entrar no painel</button>
+    </form>
+  </section>
+
+  <!-- Dashboard -->
+  <section id="view-app" class="hidden">
+    <div class="tabs">
+      <button class="tab on" data-tab="products" type="button">Pratos (Menu)</button>
+      <button class="tab" data-tab="services" type="button">Serviços</button>
+      <button class="tab" data-tab="settings" type="button">Contactos &amp; Loja</button>
+    </div>
+
+    <!-- Products Tab -->
+    <div id="tab-products" class="card">
+      <div class="sec-head">
+        <h2>Pratos e preços</h2>
+        <span class="muted">As alterações aparecem no site em tempo real.</span>
+      </div>
+
+      <form id="product-form" class="card" style="background:var(--bg2);margin-bottom:14px">
+        <input type="hidden" id="p-id">
+        <div class="grid-3">
+          <div class="field">
+            <label for="p-name">Nome do prato</label>
+            <input id="p-name" type="text" required maxlength="120" placeholder="Ex: Hambúrguer de Carne">
+          </div>
+          <div class="field">
+            <label for="p-price">Preço (Kzs)</label>
+            <input id="p-price" type="number" required min="0" step="1" placeholder="2500">
+          </div>
+          <div class="field">
+            <label for="p-category">Categoria</label>
+            <select id="p-category" required>
+              <option value="burgers">Hambúrgueres</option>
+              <option value="wraps">Fahitas</option>
+              <option value="snacks">Snacks e petiscos</option>
+              <option value="pratos">Pratos feitos na hora</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="p-prep">Tempo / nota de entrega</label>
+            <input id="p-prep" type="text" maxlength="80" value="Entrega rápida">
+          </div>
+          <div class="field">
+            <label for="p-image-key">Imagem do catálogo</label>
+            <select id="p-image-key">
+              <option value="smash">Hambúrguer de Carne</option>
+              <option value="frangob">Hambúrguer de Frango</option>
+              <option value="peixeb">Hambúrguer de Peixe</option>
+              <option value="shawarma">Fahita de Frango</option>
+              <option value="fajita">Fahita de Carne</option>
+              <option value="hot">Cachorro Quente</option>
+              <option value="fries">Batata Frita</option>
+              <option value="tosta">Tosta Mista</option>
+              <option value="passarinho">Frango a Passarinho</option>
+              <option value="familia">Mujope Gordinho</option>
+              <option value="roast">Bitoque</option>
+              <option value="steak">Churrasco</option>
+              <option value="calulu">Funge de Calulu</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="p-order">Ordem</label>
+            <input id="p-order" type="number" min="0" step="1" value="0">
+          </div>
+        </div>
+        <div class="field">
+          <label for="p-image-url">URL de imagem externa (opcional, http/https)</label>
+          <input id="p-image-url" type="url" maxlength="1000" placeholder="https://...">
+        </div>
+        <div class="field">
+          <label for="p-desc">Descrição / componentes</label>
+          <textarea id="p-desc" maxlength="1000" placeholder="Ingredientes e detalhes do prato..."></textarea>
+        </div>
+        <div class="checks">
+          <label><input type="checkbox" id="p-best"> Mais pedido</label>
+          <label><input type="checkbox" id="p-comp" checked> Mostrar “Componentes:”</label>
+          <label><input type="checkbox" id="p-active" checked> Visível na loja</label>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn" type="submit" id="p-submit">Guardar prato</button>
+          <button class="btn ghost hidden" type="button" id="p-cancel">Cancelar edição</button>
+        </div>
+      </form>
+
+      <div id="products-list" class="list"></div>
+    </div>
+
+    <!-- Services Tab -->
+    <div id="tab-services" class="card hidden">
+      <div class="sec-head">
+        <h2>Outros serviços</h2>
+        <span class="muted">Sincronizados instantaneamente com a loja.</span>
+      </div>
+      <form id="service-form" class="card" style="background:var(--bg2);margin-bottom:14px">
+        <input type="hidden" id="s-id">
+        <div class="grid-3">
+          <div class="field">
+            <label for="s-title">Nome do serviço</label>
+            <input id="s-title" type="text" required maxlength="160" placeholder="Ex: Aluguer de Salão de Eventos">
+          </div>
+          <div class="field">
+            <label for="s-order">Ordem</label>
+            <input id="s-order" type="number" min="0" step="1" value="0">
+          </div>
+          <div class="field" style="justify-content:flex-end">
+            <label style="display:flex;align-items:center;gap:8px;height:40px;cursor:pointer">
+              <input type="checkbox" id="s-active" checked> Visível na loja
+            </label>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn" type="submit" id="s-submit">Guardar serviço</button>
+          <button class="btn ghost hidden" type="button" id="s-cancel">Cancelar edição</button>
+        </div>
+      </form>
+      <div id="services-list" class="list"></div>
+    </div>
+
+    <!-- Settings Tab -->
+    <div id="tab-settings" class="card hidden">
+      <div class="sec-head">
+        <h2>Contactos e loja</h2>
+        <span class="muted">Atualiza endereço, telefone, WhatsApp e e-mail em tempo real.</span>
+      </div>
+      <form id="settings-form">
+        <div class="field">
+          <label for="st-address">Endereço (uma linha por ponto)</label>
+          <textarea id="st-address" maxlength="600"></textarea>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="st-phone">Telefone</label>
+            <input id="st-phone" type="text" maxlength="40" placeholder="+244 947 989 980">
+          </div>
+          <div class="field">
+            <label for="st-whatsapp">WhatsApp (só dígitos com código do país)</label>
+            <input id="st-whatsapp" type="text" maxlength="20" placeholder="244947989980">
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="st-email">E-mail</label>
+            <input id="st-email" type="email" maxlength="120" placeholder="espacogordinho@gmail.com">
+          </div>
+          <div class="field">
+            <label for="st-maps">Link do Google Maps</label>
+            <input id="st-maps" type="url" maxlength="500" placeholder="https://maps.app.goo.gl/...">
+          </div>
+        </div>
+        <div class="field">
+          <label for="st-chef">Prato em destaque (Especial da casa)</label>
+          <select id="st-chef"></select>
+        </div>
+        <button class="btn" type="submit" id="st-submit">Guardar definições</button>
+      </form>
+    </div>
+  </section>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  let authToken = null;
+  let state = { products: [], services: [], settings: null };
+  let eventSource = null;
+
+  const $ = (id) => document.getElementById(id);
+  const CAT_LABELS = {
+    burgers: 'Hambúrgueres',
+    wraps: 'Fahitas',
+    snacks: 'Snacks e petiscos',
+    pratos: 'Pratos feitos na hora',
+  };
+
+  let toastTimer = null;
+  function toast(msg, isError = false) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.toggle('err', isError);
+    el.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('on'), 2800);
+  }
+
+  function formatKzs(value) {
+    return String(Number(value) || 0).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + ' Kzs';
+  }
+
+  async function api(url, options = {}) {
+    const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+    if (authToken) headers.Authorization = 'Bearer ' + authToken;
+    const res = await fetch(url, { ...options, headers });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 401 && authToken) {
+        clearSession();
+      }
+      throw new Error(data.error || 'Erro ao comunicar com o servidor.');
+    }
+    return data;
+  }
+
+  function clearSession() {
+    authToken = null;
+    if (eventSource) { eventSource.close(); eventSource = null; }
+    $('view-app').classList.add('hidden');
+    $('btn-logout').classList.add('hidden');
+    $('view-login').classList.remove('hidden');
+  }
+
+  function startLiveEvents() {
+    if (eventSource) eventSource.close();
+    eventSource = new EventSource('/api/events');
+    eventSource.addEventListener('update', () => {
+      if (authToken) loadAdminContent().catch(() => {});
+    });
+  }
+
+  async function loadAdminContent() {
+    const data = await api('/api/admin/content');
+    state = data;
+    const notice = $('setup-notice');
+    if (data.schemaReady === false) {
+      notice.textContent = data.message || 'Executa o ficheiro supabase/schema.sql no SQL Editor do teu projeto Supabase e recarrega a página.';
+      notice.classList.remove('hidden');
+    } else {
+      notice.classList.add('hidden');
+    }
+    renderProducts();
+    renderServices();
+    renderSettings();
+  }
+
+  function renderProducts() {
+    const root = $('products-list');
+    root.textContent = '';
+    if (!state.products.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.textContent = 'Nenhum prato encontrado.';
+      root.appendChild(empty);
+      return;
+    }
+
+    for (const p of state.products) {
+      const row = document.createElement('div');
+      row.className = 'item';
+
+      const info = document.createElement('div');
+      info.className = 'item-info';
+
+      const title = document.createElement('h3');
+      title.textContent = p.name;
+      if (p.is_best_seller) {
+        const b = document.createElement('span');
+        b.className = 'badge';
+        b.textContent = 'Mais pedido';
+        title.appendChild(b);
+      }
+      if (!p.is_active) {
+        const b = document.createElement('span');
+        b.className = 'badge off';
+        b.textContent = 'Oculto';
+        title.appendChild(b);
+      }
+
+      const meta = document.createElement('small');
+      meta.textContent = `${CAT_LABELS[p.category] || p.category} · ${formatKzs(p.price)} · ${p.prep_time}`;
+      info.appendChild(title);
+      info.appendChild(meta);
+
+      const actions = document.createElement('div');
+      actions.className = 'item-actions';
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'btn ghost sm';
+      editBtn.textContent = 'Editar';
+      editBtn.addEventListener('click', () => fillProductForm(p));
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn danger sm';
+      delBtn.textContent = 'Eliminar';
+      delBtn.addEventListener('click', async () => {
+        if (delBtn.dataset.confirm !== '1') {
+          delBtn.dataset.confirm = '1';
+          delBtn.textContent = 'Confirmar?';
+          setTimeout(() => { delBtn.dataset.confirm = ''; delBtn.textContent = 'Eliminar'; }, 3500);
+          return;
+        }
+        delBtn.disabled = true;
+        try {
+          await api(`/api/admin/products/${p.id}`, { method: 'DELETE' });
+          toast('Prato eliminado.');
+          await loadAdminContent();
+        } catch (err) {
+          delBtn.disabled = false;
+          toast(err.message, true);
+        }
+      });
+
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+      row.appendChild(info);
+      row.appendChild(actions);
+      root.appendChild(row);
+    }
+  }
+
+  function fillProductForm(p) {
+    $('p-id').value = p.id;
+    $('p-name').value = p.name || '';
+    $('p-price').value = p.price ?? 0;
+    $('p-category').value = p.category || 'burgers';
+    $('p-prep').value = p.prep_time || 'Entrega rápida';
+    $('p-image-key').value = p.image_key || 'smash';
+    $('p-image-url').value = p.image_url || '';
+    $('p-order').value = p.sort_order ?? 0;
+    $('p-desc').value = p.description || '';
+    $('p-best').checked = Boolean(p.is_best_seller);
+    $('p-comp').checked = Boolean(p.has_components_label);
+    $('p-active').checked = Boolean(p.is_active);
+    $('p-submit').textContent = 'Atualizar prato';
+    $('p-cancel').classList.remove('hidden');
+    $('product-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function resetProductForm() {
+    $('product-form').reset();
+    $('p-id').value = '';
+    $('p-prep').value = 'Entrega rápida';
+    $('p-comp').checked = true;
+    $('p-active').checked = true;
+    $('p-submit').textContent = 'Guardar prato';
+    $('p-cancel').classList.add('hidden');
+  }
+
+  function renderServices() {
+    const root = $('services-list');
+    root.textContent = '';
+    if (!state.services.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.textContent = 'Nenhum serviço encontrado.';
+      root.appendChild(empty);
+      return;
+    }
+
+    for (const s of state.services) {
+      const row = document.createElement('div');
+      row.className = 'item';
+
+      const info = document.createElement('div');
+      info.className = 'item-info';
+
+      const title = document.createElement('h3');
+      title.textContent = s.title;
+      if (!s.is_active) {
+        const b = document.createElement('span');
+        b.className = 'badge off';
+        b.textContent = 'Oculto';
+        title.appendChild(b);
+      }
+
+      const meta = document.createElement('small');
+      meta.textContent = `Ordem: ${s.sort_order ?? 0}`;
+      info.appendChild(title);
+      info.appendChild(meta);
+
+      const actions = document.createElement('div');
+      actions.className = 'item-actions';
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'btn ghost sm';
+      editBtn.textContent = 'Editar';
+      editBtn.addEventListener('click', () => {
+        $('s-id').value = s.id;
+        $('s-title').value = s.title || '';
+        $('s-order').value = s.sort_order ?? 0;
+        $('s-active').checked = Boolean(s.is_active);
+        $('s-submit').textContent = 'Atualizar serviço';
+        $('s-cancel').classList.remove('hidden');
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn danger sm';
+      delBtn.textContent = 'Eliminar';
+      delBtn.addEventListener('click', async () => {
+        if (delBtn.dataset.confirm !== '1') {
+          delBtn.dataset.confirm = '1';
+          delBtn.textContent = 'Confirmar?';
+          setTimeout(() => { delBtn.dataset.confirm = ''; delBtn.textContent = 'Eliminar'; }, 3500);
+          return;
+        }
+        delBtn.disabled = true;
+        try {
+          await api(`/api/admin/services/${s.id}`, { method: 'DELETE' });
+          toast('Serviço eliminado.');
+          await loadAdminContent();
+        } catch (err) {
+          delBtn.disabled = false;
+          toast(err.message, true);
+        }
+      });
+
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+      row.appendChild(info);
+      row.appendChild(actions);
+      root.appendChild(row);
+    }
+  }
+
+  function resetServiceForm() {
+    $('service-form').reset();
+    $('s-id').value = '';
+    $('s-active').checked = true;
+    $('s-submit').textContent = 'Guardar serviço';
+    $('s-cancel').classList.add('hidden');
+  }
+
+  function renderSettings() {
+    const st = state.settings || {};
+    $('st-address').value = st.address || '';
+    $('st-phone').value = st.phone || '';
+    $('st-whatsapp').value = st.whatsapp || '';
+    $('st-email').value = st.email || '';
+    $('st-maps').value = st.maps_url || '';
+
+    const sel = $('st-chef');
+    sel.textContent = '';
+    const noneOpt = document.createElement('option');
+    noneOpt.value = '';
+    noneOpt.textContent = '— Nenhum selecionado —';
+    sel.appendChild(noneOpt);
+    for (const p of state.products) {
+      const opt = document.createElement('option');
+      opt.value = String(p.id);
+      opt.textContent = p.name;
+      if (st.chef_product_id && Number(st.chef_product_id) === Number(p.id)) {
+        opt.selected = true;
+      }
+      sel.appendChild(opt);
+    }
+  }
+
+  // Tabs
+  document.querySelectorAll('.tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.tab;
+      document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b === btn));
+      ['products', 'services', 'settings'].forEach((t) => {
+        $('tab-' + t).classList.toggle('hidden', t !== target);
+      });
+    });
+  });
+
+  // Login form
+  $('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('btn-login');
+    btn.disabled = true;
+    try {
+      const res = await api('/api/admin/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: $('login-email').value.trim(),
+          password: $('login-password').value,
+        }),
+      });
+      authToken = res.access_token;
+      $('login-password').value = '';
+      $('view-login').classList.add('hidden');
+      $('view-app').classList.remove('hidden');
+      $('btn-logout').classList.remove('hidden');
+      await loadAdminContent();
+      startLiveEvents();
+      toast('Sessão iniciada com sucesso.');
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('btn-logout').addEventListener('click', async () => {
+    await api('/api/admin/logout', { method: 'POST' }).catch(() => {});
+    clearSession();
+    toast('Sessão terminada.');
+  });
+
+  // Product form
+  $('p-cancel').addEventListener('click', resetProductForm);
+  $('product-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = $('p-id').value;
+    const payload = {
+      name: $('p-name').value.trim(),
+      price: Number($('p-price').value),
+      category: $('p-category').value,
+      prep_time: $('p-prep').value.trim() || 'Entrega rápida',
+      image_key: $('p-image-key').value,
+      image_url: $('p-image-url').value.trim() || null,
+      sort_order: Number($('p-order').value || 0),
+      description: $('p-desc').value.trim(),
+      is_best_seller: $('p-best').checked,
+      has_components_label: $('p-comp').checked,
+      is_active: $('p-active').checked,
+    };
+    try {
+      if (id) {
+        await api(`/api/admin/products/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+        toast('Prato atualizado em tempo real.');
+      } else {
+        await api('/api/admin/products', { method: 'POST', body: JSON.stringify(payload) });
+        toast('Prato adicionado em tempo real.');
+      }
+      resetProductForm();
+      await loadAdminContent();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // Service form
+  $('s-cancel').addEventListener('click', resetServiceForm);
+  $('service-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = $('s-id').value;
+    const payload = {
+      title: $('s-title').value.trim(),
+      sort_order: Number($('s-order').value || 0),
+      is_active: $('s-active').checked,
+    };
+    try {
+      if (id) {
+        await api(`/api/admin/services/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+        toast('Serviço atualizado em tempo real.');
+      } else {
+        await api('/api/admin/services', { method: 'POST', body: JSON.stringify(payload) });
+        toast('Serviço adicionado em tempo real.');
+      }
+      resetServiceForm();
+      await loadAdminContent();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // Settings form
+  $('settings-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const payload = {
+      address: $('st-address').value.trim(),
+      phone: $('st-phone').value.trim(),
+      whatsapp: $('st-whatsapp').value.trim(),
+      email: $('st-email').value.trim(),
+      maps_url: $('st-maps').value.trim(),
+      chef_product_id: $('st-chef').value ? Number($('st-chef').value) : null,
+    };
+    try {
+      await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(payload) });
+      toast('Definições guardadas em tempo real.');
+      await loadAdminContent();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // Check if Supabase is configured on server
+  api('/api/admin/status')
+    .then((res) => {
+      if (!res.configured) $('setup-notice').classList.remove('hidden');
+    })
+    .catch(() => {});
+})();
+</script>
+</body>
+</html>
